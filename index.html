@@ -585,6 +585,23 @@
                     <button type="button" onclick="openDepositHistoryModal()" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold py-1 rounded-xl border border-emerald-200 transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-2xs">
                         <i class="fa-solid fa-clock-rotate-left text-emerald-600"></i> মেম্বারদের জমার হিস্ট্রি ও স্টেটমেন্ট
                     </button>
+
+                    <!-- 📜 মেস জমার সর্বশেষ ৩টি এন্ট্রি তালিকা -->
+                    <div id="recentDepositSection" class="pt-2 border-t border-slate-100 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold text-slate-600 flex items-center gap-1 uppercase tracking-wider">
+                                <i class="fa-solid fa-clock-rotate-left text-emerald-600"></i> সর্বশেষ ৩টি জমা
+                            </span>
+                            <span id="recentDepositTotalBadge" class="text-[9px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200">
+                                মোট জমা: ৳ 0
+                            </span>
+                        </div>
+                        <div id="recentDepositList" class="space-y-1">
+                            <div class="py-2.5 px-2 text-center text-slate-400 bg-slate-50/70 rounded-xl border border-slate-100 text-[10px] font-medium">
+                                <i class="fa-regular fa-receipt text-slate-300 mr-1"></i> লোড হচ্ছে...
+                            </div>
+                        </div>
+                    </div>
                 </form>
 
                 <!-- ৩. খাবার ওয়ালাকে পরিশোধের এন্ট্রি -->
@@ -1120,10 +1137,12 @@
             } else if(tab === 'deposit') {
                 depositForm.classList.remove('hidden');
                 tabDepositBtn.className = "flex-1 py-1 rounded-md transition bg-white text-emerald-700 shadow-xs flex items-center justify-center gap-1 font-bold text-xs";
+                renderRecentDeposits();
             } else if(tab === 'catering') {
                 cateringPayForm.classList.remove('hidden');
                 tabCateringBtn.className = "flex-1 py-1 rounded-md transition bg-white text-amber-700 shadow-xs flex items-center justify-center gap-1 font-bold text-xs";
                 renderRecentCateringPayments();
+            renderRecentDeposits();
             }
         }
 
@@ -1900,6 +1919,88 @@
             listEl.innerHTML = html;
         }
 
+        function renderRecentDeposits() {
+            const listEl = document.getElementById('recentDepositList');
+            const badgeEl = document.getElementById('recentDepositTotalBadge');
+            if (!listEl) return;
+
+            const activeMonth = globalCurrentMonth || SHORT_MONTH_NAMES[(new Date()).getMonth()];
+            let rawDeposits = [...(globalDepositHistory || [])];
+
+            const queue = getOfflineQueue();
+            let offlinePendingSum = 0;
+            queue.forEach(item => {
+                if (item.payload && item.payload.type === 'deposit') {
+                    const amt = parseFloat(item.payload.amount) || 0;
+                    offlinePendingSum += amt;
+                    rawDeposits.unshift({
+                        date: item.payload.date || 'আজ (অফলাইন)',
+                        member: getNormalizedMemberName(item.payload.member),
+                        amount: amt,
+                        month: item.payload.month || activeMonth,
+                        isOffline: true
+                    });
+                }
+            });
+
+            const allDeposits = rawDeposits.filter(d => isTransactionInMonth(d, activeMonth));
+
+            let totalDepositSum = 0;
+            if (globalSummaryTable && globalSummaryTable.length > 0) {
+                const totalRow = globalSummaryTable.find(r => String(r[0] || '').toLowerCase().includes('total'));
+                if (totalRow) {
+                    totalDepositSum = (parseFloat(totalRow[3]) || 0) + offlinePendingSum;
+                }
+            }
+            if (totalDepositSum === 0 && allDeposits.length > 0) {
+                totalDepositSum = allDeposits.reduce((sum, d) => sum + (parseFloat(d.amount) || 0), 0);
+            }
+            if (badgeEl) {
+                badgeEl.innerText = 'মোট জমা: ৳ ' + totalDepositSum;
+            }
+
+            if (allDeposits.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-2 px-2 text-center text-slate-400 bg-slate-50/70 rounded-xl border border-slate-100 text-[10px] font-medium">
+                        <i class="fa-regular fa-receipt text-slate-300 mr-1"></i> এখনও কোনো জমার রেকর্ড নেই
+                    </div>
+                `;
+                return;
+            }
+
+            const last3 = allDeposits.slice(0, 3);
+
+            let html = '';
+            last3.forEach((d, idx) => {
+                const dateStr = formatDateDDMMYYYY(d.date);
+                const memberName = d.member || 'সদস্য';
+                const amt = parseFloat(d.amount) || 0;
+                const isLatest = (idx === 0);
+                const isOffline = !!(d.isOffline || d.isPendingOffline);
+                html += `
+                    <div onclick="openDepositHistoryModal('${memberName}')" title="${memberName} এর জমার পাসবুক দেখতে ক্লিক করুন" class="flex items-center justify-between px-2 py-1 rounded-lg cursor-pointer ${isLatest ? 'bg-emerald-50/90 border border-emerald-200/90 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200/60'} transition">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <div class="w-5 h-5 rounded-md ${isLatest ? 'bg-emerald-200/90 text-emerald-950' : 'bg-slate-200/80 text-slate-700'} flex items-center justify-center text-[9px] font-black shrink-0">
+                                #${idx + 1}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1 flex-wrap">
+                                    <span class="text-xs font-extrabold text-slate-800 leading-tight">${memberName}</span>
+                                    <span class="text-[10px] font-semibold text-slate-500 leading-tight">${dateStr}</span>
+                                    ${isOffline ? '<span class="text-[8px] bg-amber-500 text-white font-extrabold px-1 py-0.2 rounded">অফলাইন</span>' : (isLatest ? '<span class="text-[8px] bg-emerald-200 text-emerald-950 font-bold px-1 py-0.2 rounded">সর্বশেষ</span>' : '')}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="text-xs font-black text-emerald-700">৳ ${amt}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            listEl.innerHTML = html;
+        }
+
         async function loadDepositDatabase() {
             try {
                 const raw = localStorage.getItem('mess_github_db_deposits');
@@ -1961,9 +2062,11 @@
                     if (data.depositHistory && (!globalDepositHistory || globalDepositHistory.length === 0)) {
                         globalDepositHistory = data.depositHistory;
                     }
+                    renderRecentDeposits();
                     if (data.cateringPayments && Array.isArray(data.cateringPayments)) {
                         globalCateringPayments = data.cateringPayments;
                         renderRecentCateringPayments();
+            renderRecentDeposits();
                     }
                     // ☀️🌙 ক্যাশ থেকে শিফট মিল ডাটা সবার আগে রিস্টোর করা (০ মিলিসেকেন্ডে!)
                     if (data.mealShifts && typeof data.mealShifts === 'object') {
@@ -2045,10 +2148,12 @@
                     if (data.depositHistory) {
                         globalDepositHistory = data.depositHistory;
                     }
+                    renderRecentDeposits();
 
                     if (data.cateringPayments && Array.isArray(data.cateringPayments)) {
                         globalCateringPayments = data.cateringPayments;
                         renderRecentCateringPayments();
+            renderRecentDeposits();
                     }
 
                     const modal = document.getElementById('depositHistoryModal');
@@ -2127,6 +2232,7 @@
                 ['2026-10-08', 500]
             ];
             renderRecentCateringPayments();
+            renderRecentDeposits();
             renderTodayMealStatus();
             renderCateringDueUI({ dueAmount: 430 });
         }
@@ -2230,6 +2336,7 @@
             }
 
             renderRecentCateringPayments();
+            renderRecentDeposits();
 
             // ২. হেডার কানেক্টিভিটি ও সিঙ্ক স্ট্যাটাস ব্যাজ আপডেট
             if (connBadge && connDot && connStatusText) {
@@ -3566,6 +3673,7 @@
 
             // অপ্টিমিস্টিক ব্যালেন্স ও সামারি আপডেট
             updateDepositOptimistically(member, amount);
+            renderRecentDeposits();
 
             const modal = document.getElementById('depositHistoryModal');
             if (modal && !modal.classList.contains('hidden')) {
@@ -3644,6 +3752,7 @@
             // তৎক্ষণাৎ ক্যাটারিং পেমেন্ট লিস্টে যোগ করা
             globalCateringPayments.push([dateVal, amount]);
             renderRecentCateringPayments();
+            renderRecentDeposits();
             if (globalDueAmount !== null) {
                 globalDueAmount = (parseFloat(globalDueAmount) || 0) - amount;
                 renderCateringDueUI({ dueAmount: globalDueAmount });
