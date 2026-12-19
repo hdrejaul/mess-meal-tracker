@@ -1895,6 +1895,7 @@
         const DEPOSIT_REDO_KEY = 'mess_deposit_redo_window';
 
         let cateringUndoUsed = false;
+        let cateringUndoConfirmOpen = false;
         let lastUndoneCateringPay = null;
         let cateringUndoExpiryTimer = null;
         let memoryCateringUndoWindow = null;
@@ -2090,6 +2091,17 @@
                             ${canUndo ? `<button type="button" onclick="event.stopPropagation(); undoLatestCateringPayment()" title="ভুল হলে শুধুমাত্র সর্বশেষ এই পরিশোধটি ফেরত নিন (আর ${remMin} মিনিট বাকি)" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs"><i class="fa-solid fa-rotate-left text-[9px]"></i> ফেরত</button>` : ''}
                         </div>
                     </div>
+                    ${(canUndo && cateringUndoConfirmOpen) ? `
+                        <div onclick="event.stopPropagation()" class="animate-redo-in flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 shadow-xs">
+                            <span class="text-[10px] font-bold text-rose-900 leading-snug">
+                                ⚠️ ৳${p.amount} (${dateStr}) ফেরত নেবেন? বকেয়া আবার যোগ হবে।
+                            </span>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="confirmUndoLatestCateringPayment()" class="px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs">হ্যাঁ, ফেরত নিন</button>
+                                <button type="button" onclick="cancelUndoLatestCateringPayment()" class="px-1.5 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold transition active:scale-95 cursor-pointer">না</button>
+                            </div>
+                        </div>
+                    ` : ''}
                 `;
             });
 
@@ -2097,6 +2109,28 @@
         }
 
         function undoLatestCateringPayment() {
+            const win = getCateringUndoWindow();
+            if (!win) {
+                cateringUndoConfirmOpen = false;
+                showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে, আর পরিবর্তন করা যাবে না।", false);
+                renderRecentCateringPayments();
+                return;
+            }
+            if (cateringUndoUsed) {
+                showStatus("⚠️ শুধুমাত্র সর্বশেষ ১টি পরিশোধই ফেরত নেওয়া যায়!", false);
+                return;
+            }
+            cateringUndoConfirmOpen = !cateringUndoConfirmOpen;
+            renderRecentCateringPayments();
+        }
+
+        function cancelUndoLatestCateringPayment() {
+            cateringUndoConfirmOpen = false;
+            renderRecentCateringPayments();
+        }
+
+        function confirmUndoLatestCateringPayment() {
+            cateringUndoConfirmOpen = false;
             const win = getCateringUndoWindow();
             if (!win) {
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে, আর পরিবর্তন করা যাবে না।", false);
@@ -2138,11 +2172,6 @@
 
             const latest = allPayments[allPayments.length - 1];
             const amt = parseFloat(latest.amount) || 0;
-            const dateStr = formatDateDDMMYYYY(latest.date);
-
-            if (!confirm(`⚠️ আপনি কি খাবার ওয়ালার সর্বশেষ পরিশোধ [৳${amt} (${dateStr})] ফেরত (Undo) নিতে চান?\n\nএতে পরিশোধের তালিকা ও বকেয়ার হিসাব আবার আগের অবস্থায় ফিরে যাবে।`)) {
-                return;
-            }
 
             animateUndoRow('recentCateringLatestRow', () => {
                 if (latest.offlineId) {
@@ -2205,11 +2234,6 @@
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে।", false);
                 return;
             }
-            const dateStr = formatDateDDMMYYYY(p.date);
-
-            if (!confirm(`↩️ আপনি কি ফেরত নেওয়া পরিশোধ [৳${p.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
-                return;
-            }
 
             setCateringRedoWindow(null);
             if (p.expiresAt) {
@@ -2262,6 +2286,7 @@
         }
 
         let depositUndoUsed = false;
+        let depositUndoConfirmOpen = false;
         let lastUndoneDeposit = null;
         let depositUndoExpiryTimer = null;
         let memoryDepositUndoWindow = null;
@@ -2451,6 +2476,17 @@
                             ${canUndo ? `<button type="button" onclick="event.stopPropagation(); undoLatestDeposit()" title="ভুল হলে শুধুমাত্র সর্বশেষ এই এন্ট্রিটি ফেরত নিন (আর ${remMin} মিনিট বাকি)" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs"><i class="fa-solid fa-rotate-left text-[9px]"></i> ফেরত</button>` : ''}
                         </div>
                     </div>
+                    ${(canUndo && depositUndoConfirmOpen) ? `
+                        <div onclick="event.stopPropagation()" class="animate-redo-in flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 shadow-xs">
+                            <span class="text-[10px] font-bold text-rose-900 leading-snug">
+                                ⚠️ ${memberName} - ৳${amt} (${dateStr}) বাদ দিয়ে ফেরত নেবেন?
+                            </span>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="confirmUndoLatestDeposit()" class="px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs">হ্যাঁ, ফেরত নিন</button>
+                                <button type="button" onclick="cancelUndoLatestDeposit()" class="px-1.5 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold transition active:scale-95 cursor-pointer">না</button>
+                            </div>
+                        </div>
+                    ` : ''}
                 `;
             });
 
@@ -2458,6 +2494,28 @@
         }
 
         function undoLatestDeposit() {
+            const win = getDepositUndoWindow();
+            if (!win) {
+                depositUndoConfirmOpen = false;
+                showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে, আর পরিবর্তন করা যাবে না।", false);
+                renderRecentDeposits();
+                return;
+            }
+            if (depositUndoUsed) {
+                showStatus("⚠️ শুধুমাত্র সর্বশেষ ১টি এন্ট্রিই ফেরত নেওয়া যায়!", false);
+                return;
+            }
+            depositUndoConfirmOpen = !depositUndoConfirmOpen;
+            renderRecentDeposits();
+        }
+
+        function cancelUndoLatestDeposit() {
+            depositUndoConfirmOpen = false;
+            renderRecentDeposits();
+        }
+
+        function confirmUndoLatestDeposit() {
+            depositUndoConfirmOpen = false;
             const win = getDepositUndoWindow();
             if (!win) {
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে, আর পরিবর্তন করা যাবে না।", false);
@@ -2495,11 +2553,6 @@
             const memberName = latest.member || 'সদস্য';
             const amt = parseFloat(latest.amount) || 0;
             const rawDate = latest.date || '';
-            const dateStr = formatDateDDMMYYYY(rawDate);
-
-            if (!confirm(`⚠️ আপনি কি সর্বশেষ জমা [${memberName} - ৳${amt} (${dateStr})] ফেরত (Undo) নিতে চান?\n\nএতে হিস্ট্রি ও মূল হিসাব থেকে এই টাকা বাদ হয়ে যাবে।`)) {
-                return;
-            }
 
             animateUndoRow('recentDepositLatestRow', () => {
                 // ১. অফলাইন পেন্ডিং কিউ থেকে মুছে ফেলা (যদি অফলাইন এন্ট্রি হয়)
@@ -2580,11 +2633,6 @@
                 setDepositRedoWindow(null);
                 renderRecentDeposits();
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে।", false);
-                return;
-            }
-            const dateStr = formatDateDDMMYYYY(d.date);
-
-            if (!confirm(`↩️ আপনি কি ফেরত নেওয়া জমা [${d.member} - ৳${d.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
                 return;
             }
 
