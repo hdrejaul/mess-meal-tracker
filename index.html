@@ -1841,6 +1841,7 @@
         }
 
         let cateringUndoUsed = false;
+        let lastUndoneCateringPay = null;
 
         function renderRecentCateringPayments() {
             const listEl = document.getElementById('recentCateringPayList');
@@ -1883,8 +1884,19 @@
                 badgeEl.innerText = 'মোট পরিশোধ: ৳ ' + totalPaidSum;
             }
 
+            const redoBannerHtml = lastUndoneCateringPay ? `
+                <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300/80 shadow-2xs">
+                    <span class="text-[10px] font-bold text-amber-900 leading-tight">
+                        ↩️ ৳${lastUndoneCateringPay.amount} ফেরত নেওয়া হয়েছে
+                    </span>
+                    <button type="button" onclick="redoLastUndoneCateringPayment()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shrink-0 shadow-2xs">
+                        <i class="fa-solid fa-rotate-right text-[9px]"></i> আগের অবস্থায় ফিরুন
+                    </button>
+                </div>
+            ` : '';
+
             if (allPayments.length === 0) {
-                listEl.innerHTML = `
+                listEl.innerHTML = redoBannerHtml + `
                     <div class="py-2 px-2 text-center text-slate-400 bg-slate-50/70 rounded-xl border border-slate-100 text-[10px] font-medium">
                         <i class="fa-regular fa-receipt text-slate-300 mr-1"></i> এখনও কোনো পরিশোধের রেকর্ড নেই
                     </div>
@@ -1895,7 +1907,7 @@
             // সর্বশেষ ৩টি পেমেন্ট (নতুনটি সবার উপরে)
             const last3 = allPayments.slice(-3).reverse();
 
-            let html = '';
+            let html = redoBannerHtml;
             last3.forEach((p, idx) => {
                 const dateStr = formatDateDDMMYYYY(p.date);
                 const isLatest = (idx === 0);
@@ -1973,6 +1985,13 @@
                 globalCateringPayments.splice(latest.rawIdx, 1);
             }
 
+            const activeMonth = globalCurrentMonth || SHORT_MONTH_NAMES[(new Date()).getMonth()];
+            lastUndoneCateringPay = {
+                date: latest.date,
+                amount: amt,
+                month: activeMonth,
+                wasOffline: !!latest.offlineId
+            };
             cateringUndoUsed = true;
 
             if (globalDueAmount !== null) {
@@ -1998,6 +2017,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         type: 'delete_catering_pay',
+                        month: activeMonth,
                         amount: amt,
                         date: ''
                     })
@@ -2007,7 +2027,63 @@
             }
         }
 
+        function redoLastUndoneCateringPayment() {
+            if (!lastUndoneCateringPay) return;
+            const p = lastUndoneCateringPay;
+            const dateStr = formatDateDDMMYYYY(p.date);
+
+            if (!confirm(`↩️ আপনি কি ফেরত নেওয়া পরিশোধ [৳${p.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
+                return;
+            }
+
+            lastUndoneCateringPay = null;
+            cateringUndoUsed = false;
+
+            globalCateringPayments.push([p.date, p.amount]);
+            if (globalDueAmount !== null) {
+                globalDueAmount = (parseFloat(globalDueAmount) || 0) - p.amount;
+                renderCateringDueUI({ dueAmount: globalDueAmount });
+            }
+
+            try {
+                let cacheData = JSON.parse(localStorage.getItem(CACHE_KEY_INDEX) || '{}');
+                cacheData.cateringPayments = globalCateringPayments;
+                if (globalDueAmount !== null) cacheData.dueAmount = globalDueAmount;
+                localStorage.setItem(CACHE_KEY_INDEX, JSON.stringify(cacheData));
+                localStorage.setItem('cached_catering_live_full', JSON.stringify(cacheData));
+            } catch(e) {}
+
+            renderRecentCateringPayments();
+
+            const payload = {
+                type: 'catering_pay',
+                date: p.date,
+                month: p.month || globalCurrentMonth || 'Nov',
+                amount: p.amount
+            };
+
+            if (!navigator.onLine || !GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE")) {
+                addToOfflineQueue({
+                    payload: payload,
+                    description: `খাবার ওয়ালাকে ৳${p.amount} টাকা পরিশোধ (পুনরুদ্ধার)`
+                });
+                renderRecentCateringPayments();
+                return;
+            }
+
+            showStatus(`✅ খাবার ওয়ালার ৳${p.amount} পরিশোধ আবার আগের অবস্থায় ফিরিয়ে আনা হয়েছে!`, true);
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(() => {
+                setTimeout(() => fetchLiveSheetData(true), 2500);
+            }).catch(e => console.warn("Cloud catering redo failed:", e));
+        }
+
         let depositUndoUsed = false;
+        let lastUndoneDeposit = null;
 
         function renderRecentDeposits() {
             const listEl = document.getElementById('recentDepositList');
@@ -2050,8 +2126,19 @@
                 badgeEl.innerText = 'মোট জমা: ৳ ' + totalDepositSum;
             }
 
+            const redoBannerHtml = lastUndoneDeposit ? `
+                <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300/80 shadow-2xs">
+                    <span class="text-[10px] font-bold text-emerald-900 leading-tight">
+                        ↩️ ${lastUndoneDeposit.member} - ৳${lastUndoneDeposit.amount} ফেরত নেওয়া হয়েছে
+                    </span>
+                    <button type="button" onclick="redoLastUndoneDeposit()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shrink-0 shadow-2xs">
+                        <i class="fa-solid fa-rotate-right text-[9px]"></i> আগের অবস্থায় ফিরুন
+                    </button>
+                </div>
+            ` : '';
+
             if (allDeposits.length === 0) {
-                listEl.innerHTML = `
+                listEl.innerHTML = redoBannerHtml + `
                     <div class="py-2 px-2 text-center text-slate-400 bg-slate-50/70 rounded-xl border border-slate-100 text-[10px] font-medium">
                         <i class="fa-regular fa-receipt text-slate-300 mr-1"></i> এখনও কোনো জমার রেকর্ড নেই
                     </div>
@@ -2061,7 +2148,7 @@
 
             const last3 = allDeposits.slice(0, 3);
 
-            let html = '';
+            let html = redoBannerHtml;
             last3.forEach((d, idx) => {
                 const dateStr = formatDateDDMMYYYY(d.date);
                 const memberName = d.member || 'সদস্য';
@@ -2156,9 +2243,19 @@
 
             try {
                 localStorage.setItem('mess_github_db_deposits', JSON.stringify(globalDepositHistory));
+                let cacheData = JSON.parse(localStorage.getItem(CACHE_KEY_INDEX) || '{}');
+                cacheData.depositHistory = globalDepositHistory;
+                localStorage.setItem(CACHE_KEY_INDEX, JSON.stringify(cacheData));
             } catch(e) {}
 
-            // ৩. শুধু সর্বশেষ ১টি এন্ট্রি ফেরত নেওয়ার সীমা লক করা
+            // ৩. শুধু সর্বশেষ ১টি এন্ট্রি ফেরত নেওয়ার সীমা লক করা ও রিডু ডাটা সংরক্ষণ
+            lastUndoneDeposit = {
+                date: rawDate,
+                member: memberName,
+                amount: amt,
+                month: latest.month || activeMonth,
+                wasOffline: !!latest.offlineId
+            };
             depositUndoUsed = true;
 
             // ৪. অপ্টিমিস্টিক ব্যালেন্স ও UI আপডেট
@@ -2182,12 +2279,74 @@
                         member: memberName,
                         amount: amt,
                         date: rawDate,
+                        month: latest.month || activeMonth,
                         deductFromSheet: true
                     })
                 }).then(() => {
                     setTimeout(() => fetchLiveSheetData(true), 2500);
                 }).catch(e => console.warn("Cloud undo failed:", e));
             }
+        }
+
+        function redoLastUndoneDeposit() {
+            if (!lastUndoneDeposit) return;
+            const d = lastUndoneDeposit;
+            const dateStr = formatDateDDMMYYYY(d.date);
+
+            if (!confirm(`↩️ আপনি কি ফেরত নেওয়া জমা [${d.member} - ৳${d.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
+                return;
+            }
+
+            lastUndoneDeposit = null;
+            depositUndoUsed = false;
+
+            globalDepositHistory.unshift({
+                date: d.date,
+                member: d.member,
+                amount: d.amount,
+                month: d.month,
+                note: 'মেস জমা'
+            });
+            try {
+                localStorage.setItem('mess_github_db_deposits', JSON.stringify(globalDepositHistory));
+                let cacheData = JSON.parse(localStorage.getItem(CACHE_KEY_INDEX) || '{}');
+                cacheData.depositHistory = globalDepositHistory;
+                localStorage.setItem(CACHE_KEY_INDEX, JSON.stringify(cacheData));
+            } catch(e) {}
+
+            updateDepositOptimistically(d.member, d.amount);
+            renderRecentDeposits();
+            const modal = document.getElementById('depositHistoryModal');
+            if (modal && !modal.classList.contains('hidden')) {
+                renderDepositHistoryUI();
+            }
+
+            const payload = {
+                type: 'deposit',
+                date: d.date,
+                member: d.member,
+                amount: d.amount,
+                month: d.month
+            };
+
+            if (!navigator.onLine || !GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE")) {
+                addToOfflineQueue({
+                    payload: payload,
+                    description: `${d.member} এর ৳${d.amount} টাকা জমা (পুনরুদ্ধার)`
+                });
+                renderRecentDeposits();
+                return;
+            }
+
+            showStatus(`✅ ${d.member} এর ৳${d.amount} জমা আবার আগের অবস্থায় ফিরিয়ে আনা হয়েছে!`, true);
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(() => {
+                setTimeout(() => fetchLiveSheetData(true), 2500);
+            }).catch(e => console.warn("Cloud deposit redo failed:", e));
         }
 
         async function loadDepositDatabase() {
@@ -3862,6 +4021,7 @@
             } catch(e){}
 
             // অপ্টিমিস্টিক ব্যালেন্স ও সামারি আপডেট
+            lastUndoneDeposit = null;
             depositUndoUsed = false;
             updateDepositOptimistically(member, amount);
             renderRecentDeposits();
@@ -3941,6 +4101,7 @@
             };
 
             // তৎক্ষণাৎ ক্যাটারিং পেমেন্ট লিস্টে যোগ করা
+            lastUndoneCateringPay = null;
             cateringUndoUsed = false;
             globalCateringPayments.push([dateVal, amount]);
             renderRecentCateringPayments();
