@@ -1912,6 +1912,7 @@
         let cateringUndoConfirmOpen = false;
         let lastUndoneCateringPay = null;
         let cateringUndoExpiryTimer = null;
+        let cateringRedoExpiryTimer = null;
         let memoryCateringUndoWindow = null;
         let memoryCateringRedoWindow = null;
         let justRestoredCatering = false;
@@ -1995,10 +1996,10 @@
                 }
                 localStorage.setItem(CATERING_REDO_KEY, JSON.stringify(info));
             } catch(e) {}
-            if (cateringUndoExpiryTimer) clearTimeout(cateringUndoExpiryTimer);
+            if (cateringRedoExpiryTimer) clearTimeout(cateringRedoExpiryTimer);
             if (info) {
                 const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
-                cateringUndoExpiryTimer = setTimeout(() => {
+                cateringRedoExpiryTimer = setTimeout(() => {
                     memoryCateringRedoWindow = null;
                     lastUndoneCateringPay = null;
                     try { localStorage.removeItem(CATERING_REDO_KEY); } catch(e) {}
@@ -2211,7 +2212,7 @@
                     amount: amt,
                     month: activeMonth,
                     wasOffline: !!latest.offlineId,
-                    expiresAt: win.expiresAt
+                    expiresAt: Date.now() + UNDO_WINDOW_MS
                 });
                 cateringUndoUsed = true;
                 justUndoneCatering = true;
@@ -2315,6 +2316,7 @@
         let depositUndoConfirmOpen = false;
         let lastUndoneDeposit = null;
         let depositUndoExpiryTimer = null;
+        let depositRedoExpiryTimer = null;
         let memoryDepositUndoWindow = null;
         let memoryDepositRedoWindow = null;
         let justRestoredDeposit = false;
@@ -2388,10 +2390,10 @@
                 }
                 localStorage.setItem(DEPOSIT_REDO_KEY, JSON.stringify(info));
             } catch(e) {}
-            if (depositUndoExpiryTimer) clearTimeout(depositUndoExpiryTimer);
+            if (depositRedoExpiryTimer) clearTimeout(depositRedoExpiryTimer);
             if (info) {
                 const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
-                depositUndoExpiryTimer = setTimeout(() => {
+                depositRedoExpiryTimer = setTimeout(() => {
                     memoryDepositRedoWindow = null;
                     lastUndoneDeposit = null;
                     try { localStorage.removeItem(DEPOSIT_REDO_KEY); } catch(e) {}
@@ -2627,7 +2629,7 @@
                     amount: amt,
                     month: latest.month || activeMonth,
                     wasOffline: !!latest.offlineId,
-                    expiresAt: win.expiresAt
+                    expiresAt: Date.now() + UNDO_WINDOW_MS
                 });
                 depositUndoUsed = true;
                 justUndoneDeposit = true;
