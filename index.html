@@ -1847,8 +1847,13 @@
         let cateringUndoUsed = false;
         let lastUndoneCateringPay = null;
         let cateringUndoExpiryTimer = null;
+        let memoryCateringUndoWindow = null;
 
         function getCateringUndoWindow() {
+            if (memoryCateringUndoWindow && memoryCateringUndoWindow.expiresAt && Date.now() <= memoryCateringUndoWindow.expiresAt) {
+                return memoryCateringUndoWindow;
+            }
+            memoryCateringUndoWindow = null;
             try {
                 const raw = localStorage.getItem(CATERING_UNDO_KEY);
                 if (!raw) return null;
@@ -1857,11 +1862,13 @@
                     localStorage.removeItem(CATERING_UNDO_KEY);
                     return null;
                 }
+                memoryCateringUndoWindow = parsed;
                 return parsed;
             } catch(e) { return null; }
         }
 
         function setCateringUndoWindow(info) {
+            memoryCateringUndoWindow = info || null;
             try {
                 if (!info) {
                     localStorage.removeItem(CATERING_UNDO_KEY);
@@ -1869,14 +1876,17 @@
                     return;
                 }
                 localStorage.setItem(CATERING_UNDO_KEY, JSON.stringify(info));
-                if (cateringUndoExpiryTimer) clearTimeout(cateringUndoExpiryTimer);
+            } catch(e) {}
+            if (cateringUndoExpiryTimer) clearTimeout(cateringUndoExpiryTimer);
+            if (info) {
                 const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
                 cateringUndoExpiryTimer = setTimeout(() => {
-                    localStorage.removeItem(CATERING_UNDO_KEY);
+                    memoryCateringUndoWindow = null;
+                    try { localStorage.removeItem(CATERING_UNDO_KEY); } catch(e) {}
                     lastUndoneCateringPay = null;
                     renderRecentCateringPayments();
                 }, delay);
-            } catch(e) {}
+            }
         }
 
         function renderRecentCateringPayments() {
@@ -2144,8 +2154,13 @@
         let depositUndoUsed = false;
         let lastUndoneDeposit = null;
         let depositUndoExpiryTimer = null;
+        let memoryDepositUndoWindow = null;
 
         function getDepositUndoWindow() {
+            if (memoryDepositUndoWindow && memoryDepositUndoWindow.expiresAt && Date.now() <= memoryDepositUndoWindow.expiresAt) {
+                return memoryDepositUndoWindow;
+            }
+            memoryDepositUndoWindow = null;
             try {
                 const raw = localStorage.getItem(DEPOSIT_UNDO_KEY);
                 if (!raw) return null;
@@ -2154,11 +2169,13 @@
                     localStorage.removeItem(DEPOSIT_UNDO_KEY);
                     return null;
                 }
+                memoryDepositUndoWindow = parsed;
                 return parsed;
             } catch(e) { return null; }
         }
 
         function setDepositUndoWindow(info) {
+            memoryDepositUndoWindow = info || null;
             try {
                 if (!info) {
                     localStorage.removeItem(DEPOSIT_UNDO_KEY);
@@ -2166,14 +2183,17 @@
                     return;
                 }
                 localStorage.setItem(DEPOSIT_UNDO_KEY, JSON.stringify(info));
-                if (depositUndoExpiryTimer) clearTimeout(depositUndoExpiryTimer);
+            } catch(e) {}
+            if (depositUndoExpiryTimer) clearTimeout(depositUndoExpiryTimer);
+            if (info) {
                 const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
                 depositUndoExpiryTimer = setTimeout(() => {
-                    localStorage.removeItem(DEPOSIT_UNDO_KEY);
+                    memoryDepositUndoWindow = null;
+                    try { localStorage.removeItem(DEPOSIT_UNDO_KEY); } catch(e) {}
                     lastUndoneDeposit = null;
                     renderRecentDeposits();
                 }, delay);
-            } catch(e) {}
+            }
         }
 
         function renderRecentDeposits() {
