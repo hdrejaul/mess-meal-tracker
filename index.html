@@ -1842,12 +1842,15 @@
 
         const UNDO_WINDOW_MS = 10 * 60 * 1000; // ১০ মিনিট
         const CATERING_UNDO_KEY = 'mess_catering_undo_window';
+        const CATERING_REDO_KEY = 'mess_catering_redo_window';
         const DEPOSIT_UNDO_KEY = 'mess_deposit_undo_window';
+        const DEPOSIT_REDO_KEY = 'mess_deposit_redo_window';
 
         let cateringUndoUsed = false;
         let lastUndoneCateringPay = null;
         let cateringUndoExpiryTimer = null;
         let memoryCateringUndoWindow = null;
+        let memoryCateringRedoWindow = null;
 
         function getCateringUndoWindow() {
             if (memoryCateringUndoWindow && memoryCateringUndoWindow.expiresAt && Date.now() <= memoryCateringUndoWindow.expiresAt) {
@@ -1884,6 +1887,46 @@
                     memoryCateringUndoWindow = null;
                     try { localStorage.removeItem(CATERING_UNDO_KEY); } catch(e) {}
                     lastUndoneCateringPay = null;
+                    renderRecentCateringPayments();
+                }, delay);
+            }
+        }
+
+        function getCateringRedoWindow() {
+            if (memoryCateringRedoWindow && memoryCateringRedoWindow.expiresAt && Date.now() <= memoryCateringRedoWindow.expiresAt) {
+                return memoryCateringRedoWindow;
+            }
+            memoryCateringRedoWindow = null;
+            try {
+                const raw = localStorage.getItem(CATERING_REDO_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.expiresAt || Date.now() > parsed.expiresAt) {
+                    localStorage.removeItem(CATERING_REDO_KEY);
+                    return null;
+                }
+                memoryCateringRedoWindow = parsed;
+                return parsed;
+            } catch(e) { return null; }
+        }
+
+        function setCateringRedoWindow(info) {
+            memoryCateringRedoWindow = info || null;
+            lastUndoneCateringPay = info || null;
+            try {
+                if (!info) {
+                    localStorage.removeItem(CATERING_REDO_KEY);
+                    return;
+                }
+                localStorage.setItem(CATERING_REDO_KEY, JSON.stringify(info));
+            } catch(e) {}
+            if (cateringUndoExpiryTimer) clearTimeout(cateringUndoExpiryTimer);
+            if (info) {
+                const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
+                cateringUndoExpiryTimer = setTimeout(() => {
+                    memoryCateringRedoWindow = null;
+                    lastUndoneCateringPay = null;
+                    try { localStorage.removeItem(CATERING_REDO_KEY); } catch(e) {}
                     renderRecentCateringPayments();
                 }, delay);
             }
@@ -1930,8 +1973,9 @@
                 badgeEl.innerText = 'মোট পরিশোধ: ৳ ' + totalPaidSum;
             }
 
+            lastUndoneCateringPay = getCateringRedoWindow();
             if (lastUndoneCateringPay && lastUndoneCateringPay.expiresAt && Date.now() > lastUndoneCateringPay.expiresAt) {
-                lastUndoneCateringPay = null;
+                setCateringRedoWindow(null);
             }
             const activeCateringWin = getCateringUndoWindow();
 
@@ -2047,13 +2091,14 @@
             }
 
             const activeMonth = globalCurrentMonth || SHORT_MONTH_NAMES[(new Date()).getMonth()];
-            lastUndoneCateringPay = {
+            setCateringUndoWindow(null);
+            setCateringRedoWindow({
                 date: latest.date,
                 amount: amt,
                 month: activeMonth,
                 wasOffline: !!latest.offlineId,
                 expiresAt: win.expiresAt
-            };
+            });
             cateringUndoUsed = true;
 
             if (globalDueAmount !== null) {
@@ -2090,25 +2135,23 @@
         }
 
         function redoLastUndoneCateringPayment() {
-            if (!lastUndoneCateringPay) return;
-            if (lastUndoneCateringPay.expiresAt && Date.now() > lastUndoneCateringPay.expiresAt) {
-                lastUndoneCateringPay = null;
-                setCateringUndoWindow(null);
+            const p = getCateringRedoWindow();
+            if (!p) {
+                setCateringRedoWindow(null);
                 renderRecentCateringPayments();
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে।", false);
                 return;
             }
-            const p = lastUndoneCateringPay;
             const dateStr = formatDateDDMMYYYY(p.date);
 
             if (!confirm(`↩️ আপনি কি ফেরত নেওয়া পরিশোধ [৳${p.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
                 return;
             }
 
+            setCateringRedoWindow(null);
             if (p.expiresAt) {
                 setCateringUndoWindow({ expiresAt: p.expiresAt, amount: p.amount, date: p.date, month: p.month });
             }
-            lastUndoneCateringPay = null;
             cateringUndoUsed = false;
 
             globalCateringPayments.push([p.date, p.amount]);
@@ -2158,6 +2201,7 @@
         let lastUndoneDeposit = null;
         let depositUndoExpiryTimer = null;
         let memoryDepositUndoWindow = null;
+        let memoryDepositRedoWindow = null;
 
         function getDepositUndoWindow() {
             if (memoryDepositUndoWindow && memoryDepositUndoWindow.expiresAt && Date.now() <= memoryDepositUndoWindow.expiresAt) {
@@ -2194,6 +2238,46 @@
                     memoryDepositUndoWindow = null;
                     try { localStorage.removeItem(DEPOSIT_UNDO_KEY); } catch(e) {}
                     lastUndoneDeposit = null;
+                    renderRecentDeposits();
+                }, delay);
+            }
+        }
+
+        function getDepositRedoWindow() {
+            if (memoryDepositRedoWindow && memoryDepositRedoWindow.expiresAt && Date.now() <= memoryDepositRedoWindow.expiresAt) {
+                return memoryDepositRedoWindow;
+            }
+            memoryDepositRedoWindow = null;
+            try {
+                const raw = localStorage.getItem(DEPOSIT_REDO_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.expiresAt || Date.now() > parsed.expiresAt) {
+                    localStorage.removeItem(DEPOSIT_REDO_KEY);
+                    return null;
+                }
+                memoryDepositRedoWindow = parsed;
+                return parsed;
+            } catch(e) { return null; }
+        }
+
+        function setDepositRedoWindow(info) {
+            memoryDepositRedoWindow = info || null;
+            lastUndoneDeposit = info || null;
+            try {
+                if (!info) {
+                    localStorage.removeItem(DEPOSIT_REDO_KEY);
+                    return;
+                }
+                localStorage.setItem(DEPOSIT_REDO_KEY, JSON.stringify(info));
+            } catch(e) {}
+            if (depositUndoExpiryTimer) clearTimeout(depositUndoExpiryTimer);
+            if (info) {
+                const delay = Math.max(0, info.expiresAt - Date.now()) + 100;
+                depositUndoExpiryTimer = setTimeout(() => {
+                    memoryDepositRedoWindow = null;
+                    lastUndoneDeposit = null;
+                    try { localStorage.removeItem(DEPOSIT_REDO_KEY); } catch(e) {}
                     renderRecentDeposits();
                 }, delay);
             }
@@ -2240,8 +2324,9 @@
                 badgeEl.innerText = 'মোট জমা: ৳ ' + totalDepositSum;
             }
 
+            lastUndoneDeposit = getDepositRedoWindow();
             if (lastUndoneDeposit && lastUndoneDeposit.expiresAt && Date.now() > lastUndoneDeposit.expiresAt) {
-                lastUndoneDeposit = null;
+                setDepositRedoWindow(null);
             }
             const activeDepositWin = getDepositUndoWindow();
 
@@ -2379,14 +2464,15 @@
             } catch(e) {}
 
             // ৩. শুধু সর্বশেষ ১টি এন্ট্রি ফেরত নেওয়ার সীমা লক করা ও রিডু ডাটা সংরক্ষণ
-            lastUndoneDeposit = {
+            setDepositUndoWindow(null);
+            setDepositRedoWindow({
                 date: rawDate,
                 member: memberName,
                 amount: amt,
                 month: latest.month || activeMonth,
                 wasOffline: !!latest.offlineId,
                 expiresAt: win.expiresAt
-            };
+            });
             depositUndoUsed = true;
 
             // ৪. অপ্টিমিস্টিক ব্যালেন্স ও UI আপডেট
@@ -2420,25 +2506,23 @@
         }
 
         function redoLastUndoneDeposit() {
-            if (!lastUndoneDeposit) return;
-            if (lastUndoneDeposit.expiresAt && Date.now() > lastUndoneDeposit.expiresAt) {
-                lastUndoneDeposit = null;
-                setDepositUndoWindow(null);
+            const d = getDepositRedoWindow();
+            if (!d) {
+                setDepositRedoWindow(null);
                 renderRecentDeposits();
                 showStatus("⚠️ ১০ মিনিট পার হয়ে গেছে! এই এন্ট্রিটি এখন স্থায়ী হয়ে গেছে।", false);
                 return;
             }
-            const d = lastUndoneDeposit;
             const dateStr = formatDateDDMMYYYY(d.date);
 
             if (!confirm(`↩️ আপনি কি ফেরত নেওয়া জমা [${d.member} - ৳${d.amount} (${dateStr})] আবার আগের অবস্থায় ফিরিয়ে আনতে চান?`)) {
                 return;
             }
 
+            setDepositRedoWindow(null);
             if (d.expiresAt) {
                 setDepositUndoWindow({ expiresAt: d.expiresAt, member: d.member, amount: d.amount, date: d.date, month: d.month });
             }
-            lastUndoneDeposit = null;
             depositUndoUsed = false;
 
             globalDepositHistory.unshift({
@@ -4162,7 +4246,7 @@
             } catch(e){}
 
             // অপ্টিমিস্টিক ব্যালেন্স ও সামারি আপডেট
-            lastUndoneDeposit = null;
+            setDepositRedoWindow(null);
             depositUndoUsed = false;
             setDepositUndoWindow({
                 expiresAt: Date.now() + UNDO_WINDOW_MS,
@@ -4249,7 +4333,7 @@
             };
 
             // তৎক্ষণাৎ ক্যাটারিং পেমেন্ট লিস্টে যোগ করা
-            lastUndoneCateringPay = null;
+            setCateringRedoWindow(null);
             cateringUndoUsed = false;
             setCateringUndoWindow({
                 expiresAt: Date.now() + UNDO_WINDOW_MS,
@@ -4307,8 +4391,12 @@
         initFromCache();
         const existingDepositWin = getDepositUndoWindow();
         if (existingDepositWin) setDepositUndoWindow(existingDepositWin);
+        const existingDepositRedo = getDepositRedoWindow();
+        if (existingDepositRedo) setDepositRedoWindow(existingDepositRedo);
         const existingCateringWin = getCateringUndoWindow();
         if (existingCateringWin) setCateringUndoWindow(existingCateringWin);
+        const existingCateringRedo = getCateringRedoWindow();
+        if (existingCateringRedo) setCateringRedoWindow(existingCateringRedo);
         updateOfflineQueueUI();
         fetchLiveSheetData(false);
 
