@@ -1919,6 +1919,8 @@
             listEl.innerHTML = html;
         }
 
+        let depositUndoUsed = false;
+
         function renderRecentDeposits() {
             const listEl = document.getElementById('recentDepositList');
             const badgeEl = document.getElementById('recentDepositTotalBadge');
@@ -1938,7 +1940,8 @@
                         member: getNormalizedMemberName(item.payload.member),
                         amount: amt,
                         month: item.payload.month || activeMonth,
-                        isOffline: true
+                        isOffline: true,
+                        offlineId: item.id
                     });
                 }
             });
@@ -1977,6 +1980,7 @@
                 const amt = parseFloat(d.amount) || 0;
                 const isLatest = (idx === 0);
                 const isOffline = !!(d.isOffline || d.isPendingOffline);
+                const canUndo = isLatest && !depositUndoUsed;
                 html += `
                     <div onclick="openDepositHistoryModal('${memberName}')" title="${memberName} এর জমার পাসবুক দেখতে ক্লিক করুন" class="flex items-center justify-between px-2 py-1 rounded-lg cursor-pointer ${isLatest ? 'bg-emerald-50/90 border border-emerald-200/90 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200/60'} transition">
                         <div class="flex items-center gap-1.5 min-w-0">
@@ -1991,14 +1995,111 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="text-right shrink-0">
+                        <div class="flex items-center gap-1.5 shrink-0">
                             <span class="text-xs font-black text-emerald-700">৳ ${amt}</span>
+                            ${canUndo ? `<button type="button" onclick="event.stopPropagation(); undoLatestDeposit()" title="ভুল হলে শুধুমাত্র সর্বশেষ এই এন্ট্রিটি ফেরত নিন" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs"><i class="fa-solid fa-rotate-left text-[9px]"></i> ফেরত</button>` : ''}
                         </div>
                     </div>
                 `;
             });
 
             listEl.innerHTML = html;
+        }
+
+        function undoLatestDeposit() {
+            if (depositUndoUsed) {
+                showStatus("⚠️ শুধুমাত্র সর্বশেষ ১টি এন্ট্রিই ফেরত নেওয়া যায়!", false);
+                return;
+            }
+
+            const activeMonth = globalCurrentMonth || SHORT_MONTH_NAMES[(new Date()).getMonth()];
+            let rawDeposits = [...(globalDepositHistory || [])];
+            const queue = getOfflineQueue();
+            queue.forEach(item => {
+                if (item.payload && item.payload.type === 'deposit') {
+                    rawDeposits.unshift({
+                        date: item.payload.date || 'আজ (অফলাইন)',
+                        member: getNormalizedMemberName(item.payload.member),
+                        amount: parseFloat(item.payload.amount) || 0,
+                        month: item.payload.month || activeMonth,
+                        isOffline: true,
+                        offlineId: item.id
+                    });
+                }
+            });
+
+            const allDeposits = rawDeposits.filter(d => isTransactionInMonth(d, activeMonth));
+            if (allDeposits.length === 0) {
+                showStatus("⚠️ ফেরত নেওয়ার মতো কোনো জমা পাওয়া যায়নি!", false);
+                return;
+            }
+
+            const latest = allDeposits[0];
+            const memberName = latest.member || 'সদস্য';
+            const amt = parseFloat(latest.amount) || 0;
+            const rawDate = latest.date || '';
+            const dateStr = formatDateDDMMYYYY(rawDate);
+
+            if (!confirm(`⚠️ আপনি কি সর্বশেষ জমা [${memberName} - ৳${amt} (${dateStr})] ফেরত (Undo) নিতে চান?\n\nএতে হিস্ট্রি ও মূল হিসাব থেকে এই টাকা বাদ হয়ে যাবে।`)) {
+                return;
+            }
+
+            // ১. অফলাইন পেন্ডিং কিউ থেকে মুছে ফেলা (যদি অফলাইন এন্ট্রি হয়)
+            if (latest.offlineId) {
+                let updatedQueue = getOfflineQueue().filter(q => q.id !== latest.offlineId);
+                saveOfflineQueue(updatedQueue);
+            }
+
+            // ২. লোকাল ডিপোজিট হিস্ট্রি থেকে প্রথম মিল থাকা রেকর্ডটি মুছে ফেলা
+            const idx = globalDepositHistory.findIndex(d =>
+                (d.date === rawDate || d.date === 'আজ' || d.date === 'আজ (অফলাইন)') &&
+                getNormalizedMemberName(d.member) === getNormalizedMemberName(memberName) &&
+                parseFloat(d.amount) === amt
+            );
+            if (idx !== -1) {
+                globalDepositHistory.splice(idx, 1);
+            } else {
+                const fallbackIdx = globalDepositHistory.findIndex(d =>
+                    getNormalizedMemberName(d.member) === getNormalizedMemberName(memberName) &&
+                    parseFloat(d.amount) === amt
+                );
+                if (fallbackIdx !== -1) globalDepositHistory.splice(fallbackIdx, 1);
+            }
+
+            try {
+                localStorage.setItem('mess_github_db_deposits', JSON.stringify(globalDepositHistory));
+            } catch(e) {}
+
+            // ৩. শুধু সর্বশেষ ১টি এন্ট্রি ফেরত নেওয়ার সীমা লক করা
+            depositUndoUsed = true;
+
+            // ৪. অপ্টিমিস্টিক ব্যালেন্স ও UI আপডেট
+            updateDepositOptimistically(memberName, -amt);
+            renderRecentDeposits();
+            const modal = document.getElementById('depositHistoryModal');
+            if (modal && !modal.classList.contains('hidden')) {
+                renderDepositHistoryUI();
+            }
+
+            showStatus(`↩️ সর্বশেষ জমা (${memberName} - ৳${amt}) সফলভাবে ফেরত নেওয়া হয়েছে!`, true);
+
+            // ৫. অনলাইনে থাকলে গুগল শিট থেকেও বাদ দেওয়া
+            if (!latest.offlineId && navigator.onLine && GOOGLE_SCRIPT_URL && !GOOGLE_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE")) {
+                fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        type: 'delete_deposit_txn',
+                        member: memberName,
+                        amount: amt,
+                        date: rawDate,
+                        deductFromSheet: true
+                    })
+                }).then(() => {
+                    setTimeout(() => fetchLiveSheetData(true), 2500);
+                }).catch(e => console.warn("Cloud undo failed:", e));
+            }
         }
 
         async function loadDepositDatabase() {
@@ -3089,6 +3190,7 @@
             updateDepositOptimistically(memberName, -amount);
 
             renderDepositHistoryUI();
+            renderRecentDeposits();
             showStatus(`🗑️ ${memberName} এর ৳${amount} টাকা সফলভাবে মুছে ফেলা হয়েছে!`, true);
 
             // ব্যাকগ্রাউন্ডে গুগল শিটের K কলাম ও DepositLogs থেকেও বাদ দেওয়া
@@ -3672,6 +3774,7 @@
             } catch(e){}
 
             // অপ্টিমিস্টিক ব্যালেন্স ও সামারি আপডেট
+            depositUndoUsed = false;
             updateDepositOptimistically(member, amount);
             renderRecentDeposits();
 
