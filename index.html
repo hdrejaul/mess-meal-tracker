@@ -1840,6 +1840,8 @@
             return s;
         }
 
+        let cateringUndoUsed = false;
+
         function renderRecentCateringPayments() {
             const listEl = document.getElementById('recentCateringPayList');
             const badgeEl = document.getElementById('recentCateringTotalBadge');
@@ -1870,7 +1872,8 @@
                     allPayments.push({
                         date: item.payload.date || 'আজ (অফলাইন)',
                         amount: parseFloat(item.payload.amount) || 0,
-                        isOffline: true
+                        isOffline: true,
+                        offlineId: item.id
                     });
                 }
             });
@@ -1896,6 +1899,7 @@
             last3.forEach((p, idx) => {
                 const dateStr = formatDateDDMMYYYY(p.date);
                 const isLatest = (idx === 0);
+                const canUndo = isLatest && !cateringUndoUsed;
                 html += `
                     <div class="flex items-center justify-between px-2 py-1 rounded-lg ${isLatest ? 'bg-amber-50/90 border border-amber-200/90 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200/60'} transition">
                         <div class="flex items-center gap-1.5 min-w-0">
@@ -1909,14 +1913,98 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="text-right shrink-0">
+                        <div class="flex items-center gap-1.5 shrink-0">
                             <span class="text-xs font-black text-emerald-700">৳ ${p.amount}</span>
+                            ${canUndo ? `<button type="button" onclick="event.stopPropagation(); undoLatestCateringPayment()" title="ভুল হলে শুধুমাত্র সর্বশেষ এই পরিশোধটি ফেরত নিন" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs"><i class="fa-solid fa-rotate-left text-[9px]"></i> ফেরত</button>` : ''}
                         </div>
                     </div>
                 `;
             });
 
             listEl.innerHTML = html;
+        }
+
+        function undoLatestCateringPayment() {
+            if (cateringUndoUsed) {
+                showStatus("⚠️ শুধুমাত্র সর্বশেষ ১টি পরিশোধই ফেরত নেওয়া যায়!", false);
+                return;
+            }
+
+            let allPayments = [];
+            if (globalCateringPayments && Array.isArray(globalCateringPayments)) {
+                globalCateringPayments.forEach((p, i) => {
+                    if (!p) return;
+                    const pDate = p[0] !== undefined ? p[0] : (p.date || '');
+                    const pAmt = parseFloat(p[1] !== undefined ? p[1] : p.amount) || 0;
+                    if (pAmt > 0 || (pDate !== "" && pDate !== null && pDate !== undefined)) {
+                        allPayments.push({ date: pDate, amount: pAmt, isOffline: false, rawIdx: i });
+                    }
+                });
+            }
+            const queue = getOfflineQueue();
+            queue.forEach(item => {
+                if (item.payload && item.payload.type === 'catering_pay') {
+                    allPayments.push({
+                        date: item.payload.date || 'আজ (অফলাইন)',
+                        amount: parseFloat(item.payload.amount) || 0,
+                        isOffline: true,
+                        offlineId: item.id
+                    });
+                }
+            });
+
+            if (allPayments.length === 0) {
+                showStatus("⚠️ ফেরত নেওয়ার মতো কোনো পরিশোধ পাওয়া যায়নি!", false);
+                return;
+            }
+
+            const latest = allPayments[allPayments.length - 1];
+            const amt = parseFloat(latest.amount) || 0;
+            const dateStr = formatDateDDMMYYYY(latest.date);
+
+            if (!confirm(`⚠️ আপনি কি খাবার ওয়ালার সর্বশেষ পরিশোধ [৳${amt} (${dateStr})] ফেরত (Undo) নিতে চান?\n\nএতে পরিশোধের তালিকা ও বকেয়ার হিসাব আবার আগের অবস্থায় ফিরে যাবে।`)) {
+                return;
+            }
+
+            if (latest.offlineId) {
+                let updatedQueue = getOfflineQueue().filter(q => q.id !== latest.offlineId);
+                saveOfflineQueue(updatedQueue);
+            } else if (latest.rawIdx !== undefined && globalCateringPayments[latest.rawIdx] !== undefined) {
+                globalCateringPayments.splice(latest.rawIdx, 1);
+            }
+
+            cateringUndoUsed = true;
+
+            if (globalDueAmount !== null) {
+                globalDueAmount = (parseFloat(globalDueAmount) || 0) + amt;
+                renderCateringDueUI({ dueAmount: globalDueAmount });
+            }
+
+            try {
+                let cacheData = JSON.parse(localStorage.getItem(CACHE_KEY_INDEX) || '{}');
+                cacheData.cateringPayments = globalCateringPayments;
+                if (globalDueAmount !== null) cacheData.dueAmount = globalDueAmount;
+                localStorage.setItem(CACHE_KEY_INDEX, JSON.stringify(cacheData));
+                localStorage.setItem('cached_catering_live_full', JSON.stringify(cacheData));
+            } catch(e) {}
+
+            renderRecentCateringPayments();
+            showStatus(`↩️ খাবার ওয়ালার সর্বশেষ পরিশোধ (৳${amt}) সফলভাবে ফেরত নেওয়া হয়েছে!`, true);
+
+            if (!latest.offlineId && navigator.onLine && GOOGLE_SCRIPT_URL && !GOOGLE_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE")) {
+                fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        type: 'delete_catering_pay',
+                        amount: amt,
+                        date: ''
+                    })
+                }).then(() => {
+                    setTimeout(() => fetchLiveSheetData(true), 2500);
+                }).catch(e => console.warn("Cloud catering undo failed:", e));
+            }
         }
 
         let depositUndoUsed = false;
@@ -3853,6 +3941,7 @@
             };
 
             // তৎক্ষণাৎ ক্যাটারিং পেমেন্ট লিস্টে যোগ করা
+            cateringUndoUsed = false;
             globalCateringPayments.push([dateVal, amount]);
             renderRecentCateringPayments();
             renderRecentDeposits();
