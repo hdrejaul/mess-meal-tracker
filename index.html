@@ -1962,7 +1962,10 @@
             last3.forEach((p, idx) => {
                 const dateStr = formatDateDDMMYYYY(p.date);
                 const isLatest = (idx === 0);
-                const canUndo = isLatest && !cateringUndoUsed && !!activeCateringWin;
+                const matchesWin = !!activeCateringWin &&
+                    parseFloat(activeCateringWin.amount) === parseFloat(p.amount) &&
+                    formatDateDDMMYYYY(activeCateringWin.date) === dateStr;
+                const canUndo = isLatest && !cateringUndoUsed && matchesWin;
                 const remMin = activeCateringWin ? Math.max(1, Math.ceil((activeCateringWin.expiresAt - Date.now()) / 60000)) : 0;
                 html += `
                     <div class="flex items-center justify-between px-2 py-1 rounded-lg ${isLatest ? 'bg-amber-50/90 border border-amber-200/90 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200/60'} transition">
@@ -2271,7 +2274,11 @@
                 const amt = parseFloat(d.amount) || 0;
                 const isLatest = (idx === 0);
                 const isOffline = !!(d.isOffline || d.isPendingOffline);
-                const canUndo = isLatest && !depositUndoUsed && !!activeDepositWin;
+                const matchesWin = !!activeDepositWin &&
+                    getNormalizedMemberName(activeDepositWin.member) === getNormalizedMemberName(memberName) &&
+                    parseFloat(activeDepositWin.amount) === amt &&
+                    formatDateDDMMYYYY(activeDepositWin.date) === dateStr;
+                const canUndo = isLatest && !depositUndoUsed && matchesWin;
                 const remMin = activeDepositWin ? Math.max(1, Math.ceil((activeDepositWin.expiresAt - Date.now()) / 60000)) : 0;
                 html += `
                     <div onclick="openDepositHistoryModal('${memberName}')" title="${memberName} এর জমার পাসবুক দেখতে ক্লিক করুন" class="flex items-center justify-between px-2 py-1 rounded-lg cursor-pointer ${isLatest ? 'bg-emerald-50/90 border border-emerald-200/90 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200/60'} transition">
