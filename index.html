@@ -2092,13 +2092,17 @@
                         </div>
                     </div>
                     ${(canUndo && cateringUndoConfirmOpen) ? `
-                        <div onclick="event.stopPropagation()" class="animate-redo-in flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 shadow-xs">
-                            <span class="text-[10px] font-bold text-rose-900 leading-snug">
-                                ⚠️ ৳${p.amount} (${dateStr}) ফেরত নেবেন? বকেয়া আবার যোগ হবে।
-                            </span>
-                            <div class="flex items-center gap-1 shrink-0">
-                                <button type="button" onclick="confirmUndoLatestCateringPayment()" class="px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs">হ্যাঁ, ফেরত নিন</button>
-                                <button type="button" onclick="cancelUndoLatestCateringPayment()" class="px-1.5 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold transition active:scale-95 cursor-pointer">না</button>
+                        <div onclick="event.stopPropagation()" class="animate-redo-in p-3 rounded-xl bg-rose-50 border border-rose-300 shadow-sm space-y-2">
+                            <div class="flex items-start gap-2">
+                                <span class="text-sm leading-none mt-0.5">⚠️</span>
+                                <div>
+                                    <p class="text-xs font-extrabold text-rose-950 leading-snug">আপনি কি খাবার ওয়ালার ৳${p.amount} (${dateStr}) ফেরত নিতে চান?</p>
+                                    <p class="text-[11px] font-medium text-rose-700 mt-0.5">এতে পরিশোধের তালিকা থেকে বাদ যাবে ও বকেয়া আবার যোগ হবে।</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-end gap-2">
+                                <button type="button" onclick="cancelUndoLatestCateringPayment()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition active:scale-95 cursor-pointer">না, থাকুক</button>
+                                <button type="button" onclick="confirmUndoLatestCateringPayment()" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition active:scale-95 cursor-pointer shadow-xs">হ্যাঁ, ফেরত নিন</button>
                             </div>
                         </div>
                     ` : ''}
@@ -2477,13 +2481,17 @@
                         </div>
                     </div>
                     ${(canUndo && depositUndoConfirmOpen) ? `
-                        <div onclick="event.stopPropagation()" class="animate-redo-in flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 shadow-xs">
-                            <span class="text-[10px] font-bold text-rose-900 leading-snug">
-                                ⚠️ ${memberName} - ৳${amt} (${dateStr}) বাদ দিয়ে ফেরত নেবেন?
-                            </span>
-                            <div class="flex items-center gap-1 shrink-0">
-                                <button type="button" onclick="confirmUndoLatestDeposit()" class="px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold transition active:scale-95 cursor-pointer shadow-2xs">হ্যাঁ, ফেরত নিন</button>
-                                <button type="button" onclick="cancelUndoLatestDeposit()" class="px-1.5 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold transition active:scale-95 cursor-pointer">না</button>
+                        <div onclick="event.stopPropagation()" class="animate-redo-in p-3 rounded-xl bg-rose-50 border border-rose-300 shadow-sm space-y-2">
+                            <div class="flex items-start gap-2">
+                                <span class="text-sm leading-none mt-0.5">⚠️</span>
+                                <div>
+                                    <p class="text-xs font-extrabold text-rose-950 leading-snug">আপনি কি ${memberName} - ৳${amt} (${dateStr}) ফেরত নিতে চান?</p>
+                                    <p class="text-[11px] font-medium text-rose-700 mt-0.5">এতে হিস্ট্রি ও মূল হিসাব থেকে এই টাকা বাদ হয়ে যাবে।</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-end gap-2">
+                                <button type="button" onclick="cancelUndoLatestDeposit()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition active:scale-95 cursor-pointer">না, থাকুক</button>
+                                <button type="button" onclick="confirmUndoLatestDeposit()" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition active:scale-95 cursor-pointer shadow-xs">হ্যাঁ, ফেরত নিন</button>
                             </div>
                         </div>
                     ` : ''}
