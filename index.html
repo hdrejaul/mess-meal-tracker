@@ -1915,6 +1915,7 @@
         let memoryCateringUndoWindow = null;
         let memoryCateringRedoWindow = null;
         let justRestoredCatering = false;
+        let justUndoneCatering = false;
 
         function animateUndoRow(rowId, callback, animClass = 'animate-undo-out', durationMs = 240) {
             const row = document.getElementById(rowId);
@@ -2053,8 +2054,10 @@
             }
             const activeCateringWin = getCateringUndoWindow();
 
+            const bannerAnimClass = justUndoneCatering ? 'animate-redo-in' : '';
+            justUndoneCatering = false;
             const redoBannerHtml = lastUndoneCateringPay ? `
-                <div id="cateringRedoBanner" class="animate-redo-in flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300/80 shadow-2xs">
+                <div id="cateringRedoBanner" class="${bannerAnimClass} flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300/80 shadow-2xs">
                     <span class="text-[10px] font-bold text-amber-900 leading-tight">
                         ↩️ ৳${lastUndoneCateringPay.amount} ফেরত নেওয়া হয়েছে
                     </span>
@@ -2123,6 +2126,8 @@
                 `;
             });
 
+            if (listEl.dataset && listEl.dataset.lastHtml === html) return;
+            if (listEl.dataset) listEl.dataset.lastHtml = html;
             listEl.innerHTML = html;
         }
 
@@ -2209,6 +2214,7 @@
                     expiresAt: win.expiresAt
                 });
                 cateringUndoUsed = true;
+                justUndoneCatering = true;
 
                 if (globalDueAmount !== null) {
                     globalDueAmount = (parseFloat(globalDueAmount) || 0) + amt;
@@ -2312,6 +2318,7 @@
         let memoryDepositUndoWindow = null;
         let memoryDepositRedoWindow = null;
         let justRestoredDeposit = false;
+        let justUndoneDeposit = false;
 
         function getDepositUndoWindow() {
             if (memoryDepositUndoWindow && memoryDepositUndoWindow.expiresAt && Date.now() <= memoryDepositUndoWindow.expiresAt) {
@@ -2440,8 +2447,10 @@
             }
             const activeDepositWin = getDepositUndoWindow();
 
+            const bannerAnimClass = justUndoneDeposit ? 'animate-redo-in' : '';
+            justUndoneDeposit = false;
             const redoBannerHtml = lastUndoneDeposit ? `
-                <div id="depositRedoBanner" class="animate-redo-in flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300/80 shadow-2xs">
+                <div id="depositRedoBanner" class="${bannerAnimClass} flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300/80 shadow-2xs">
                     <span class="text-[10px] font-bold text-emerald-900 leading-tight">
                         ↩️ ${lastUndoneDeposit.member} - ৳${lastUndoneDeposit.amount} ফেরত নেওয়া হয়েছে
                     </span>
@@ -2514,6 +2523,8 @@
                 `;
             });
 
+            if (listEl.dataset && listEl.dataset.lastHtml === html) return;
+            if (listEl.dataset) listEl.dataset.lastHtml = html;
             listEl.innerHTML = html;
         }
 
@@ -2619,6 +2630,7 @@
                     expiresAt: win.expiresAt
                 });
                 depositUndoUsed = true;
+                justUndoneDeposit = true;
 
                 // ৪. অপ্টিমিস্টিক ব্যালেন্স ও UI আপডেট
                 updateDepositOptimistically(memberName, -amt);
