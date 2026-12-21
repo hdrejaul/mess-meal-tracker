@@ -446,7 +446,7 @@
                                 🏖️ ছুটির দিন (দুপুর + রাত)
                             </span>
                         </div>
-                        <input type="date" id="entryDate" onchange="isUserEditingMealForm = false; syncMealFormWithSelectedDate()" required class="w-full px-2.5 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none text-xs text-slate-800 font-bold bg-white shadow-2xs transition">
+                        <input type="date" id="entryDate" autocomplete="off" onchange="isUserEditingMealForm = false; syncMealFormWithSelectedDate()" required class="w-full px-2.5 py-1 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none text-xs text-slate-800 font-bold bg-white shadow-2xs transition">
 
                         <!-- শিফট সিলেক্টর (দুপুর ও রাত) -->
                         <div>
@@ -608,7 +608,7 @@
                 <form id="depositForm" onsubmit="submitDeposit(event)" class="space-y-2 hidden">
                     <div>
                         <label class="block text-[11px] font-semibold text-gray-600 mb-0.5">জমার তারিখ</label>
-                        <input type="date" id="depositDate" required class="w-full px-2 py-1 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-gray-700 font-semibold">
+                        <input type="date" id="depositDate" autocomplete="off" required class="w-full px-2 py-1 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-gray-700 font-semibold">
                     </div>
 
                     <div>
@@ -681,7 +681,7 @@
 
                     <div>
                         <label class="block text-[11px] font-semibold text-gray-600 mb-0.5">পরিশোধের তারিখ</label>
-                        <input type="date" id="cateringPayDate" required class="w-full px-2 py-1 border rounded-lg focus:ring-2 focus:ring-amber-500 outline-none text-xs text-gray-700 font-semibold">
+                        <input type="date" id="cateringPayDate" autocomplete="off" required class="w-full px-2 py-1 border rounded-lg focus:ring-2 focus:ring-amber-500 outline-none text-xs text-gray-700 font-semibold">
                     </div>
 
                     <div>
@@ -914,12 +914,22 @@
         }
 
         // 📌 AUTO TODAY DATE FUNCTION: Sets default value to Today & smart weekend auto-shift!
+        let lastKnownTodayStr = '';
+        function getTodayDateString() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
         function setTodayDates() {
             const today = new Date();
             const yyyy = today.getFullYear();
             const mm = String(today.getMonth() + 1).padStart(2, '0');
             const dd = String(today.getDate()).padStart(2, '0');
             const todayStr = `${yyyy}-${mm}-${dd}`;
+            lastKnownTodayStr = todayStr;
 
             document.getElementById('entryDate').value = todayStr;
             document.getElementById('depositDate').value = todayStr;
@@ -935,6 +945,16 @@
                 setMealShift('lunch');
             } else {
                 setMealShift('dinner');
+            }
+        }
+
+        function ensureTodayDateSynced() {
+            const nowStr = getTodayDateString();
+            const entryEl = document.getElementById('entryDate');
+            if (nowStr !== lastKnownTodayStr || (entryEl && entryEl.value && entryEl.value !== nowStr && !isUserEditingMealForm)) {
+                isUserEditingMealForm = false;
+                setTodayDates();
+                syncMealFormWithSelectedDate();
             }
         }
 
@@ -4575,6 +4595,7 @@
         // ২. অন্য ট্যাব থেকে এই পেজে এলেই পেন্ডিং কিউ সিঙ্ক ও ব্যাকগ্রাউন্ড ডাটা রিফ্রেশ
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
+                ensureTodayDateSynced();
                 syncOfflineQueue();
                 if (Date.now() - lastIndexFetchTime > 15000) {
                     lastIndexFetchTime = Date.now();
@@ -4584,11 +4605,20 @@
         });
 
         window.addEventListener('focus', () => {
+            ensureTodayDateSynced();
             syncOfflineQueue();
             if (Date.now() - lastIndexFetchTime > 15000) {
                 lastIndexFetchTime = Date.now();
                 fetchLiveSheetData(true);
             }
+        });
+
+        window.addEventListener('pageshow', () => {
+            ensureTodayDateSynced();
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            ensureTodayDateSynced();
         });
 
         // -------------------------------------------------------------
